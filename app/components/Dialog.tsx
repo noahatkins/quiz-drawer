@@ -17,6 +17,8 @@ export function Dialog({title, onClose, wide, keepOpenOnBackdrop, children}: Dia
   useEffect(() => {
     const dialog = ref.current;
     dialog?.showModal();
+    // showModal() focuses the close button. Start in the marked field instead, if there is one.
+    dialog?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
     return () => dialog?.close();
   }, []);
 

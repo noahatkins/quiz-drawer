@@ -2,9 +2,10 @@
 import Link from "next/link";
 import {useRouter} from "next/navigation";
 import {useState} from "react";
-import {ArrowLeft, FileUp, Play, Plus, Trash2} from "lucide-react";
+import {ArrowLeft, FileUp, PenLine, Play, Trash2} from "lucide-react";
 import {useStore} from "@/app/lib/StoreProvider";
 import type {Card} from "@/app/lib/types";
+import {CardComposer, COMPOSER_QUESTION_ID} from "./CardComposer";
 import {Dialog} from "./Dialog";
 import {EditableText} from "./EditableText";
 import {GenerateDialog} from "./GenerateDialog";
@@ -20,7 +21,12 @@ export function ProjectView({id}: {id: string}) {
 
   const addCards = (cards: Card[]) => updateProject(id, (current) => ({...current, cards: [...current.cards, ...cards]}));
   const editCard = (cardId: string, change: Partial<Card>) => updateProject(id, (current) => ({...current, cards: current.cards.map((card) => (card.id === cardId ? {...card, ...change} : card))}));
-  const removeCard = (cardId: string) => updateProject(id, (current) => ({...current, cards: current.cards.filter((card) => card.id !== cardId)}));
+  const removeCards = (ids: string[]) => updateProject(id, (current) => ({...current, cards: current.cards.filter((card) => !ids.includes(card.id))}));
+  const writeCards = (cards: Card[]) => {
+    addCards(cards);
+    // Keep the newest card in view, just above the form.
+    requestAnimationFrame(() => window.scrollTo({top: document.documentElement.scrollHeight}));
+  };
 
   return (
     <>
@@ -39,8 +45,8 @@ export function ProjectView({id}: {id: string}) {
         <button type="button" onClick={() => setDialog("generate")} className={`label btn ${project.cards.length ? "" : "btn-primary"}`}>
           <FileUp size={16} /> Generate from document
         </button>
-        <button type="button" onClick={() => addCards([{id: crypto.randomUUID(), question: "", answer: ""}])} className="label btn">
-          <Plus size={16} /> Add card
+        <button type="button" onClick={() => document.getElementById(COMPOSER_QUESTION_ID)?.focus()} className="label btn">
+          <PenLine size={16} /> Write a card
         </button>
         <button type="button" onClick={() => setDialog("delete")} className="label btn text-danger sm:ml-auto">
           Delete project
@@ -56,15 +62,19 @@ export function ProjectView({id}: {id: string}) {
                 <EditableText label={`Question ${index + 1}`} value={card.question} placeholder="Question" onSave={(question) => editCard(card.id, {question})} />
                 <EditableText label={`Answer ${index + 1}`} value={card.answer} placeholder="Answer" onSave={(answer) => editCard(card.id, {answer})} className="text-muted" />
               </div>
-              <button type="button" onClick={() => removeCard(card.id)} aria-label={`Delete card ${index + 1}`} className="icon-btn -mt-2 hover:text-danger">
+              <button type="button" onClick={() => removeCards([card.id])} aria-label={`Delete card ${index + 1}`} className="icon-btn -mt-2 hover:text-danger">
                 <Trash2 size={18} />
               </button>
             </li>
           ))}
         </ol>
       ) : (
-        <p className="border-y border-line py-12 text-center text-muted">No cards yet. Generate some from a document, or write your own.</p>
+        <p className="border-y border-line py-12 text-center text-muted">No cards yet. Write your first one below, or generate some from a document.</p>
       )}
+
+      <div className="mt-auto bg-page pt-8 sm:sticky sm:bottom-0 sm:pb-4">
+        <CardComposer projectId={id} onAdd={writeCards} onUndo={removeCards} />
+      </div>
 
       {dialog === "generate" && <GenerateDialog onClose={() => setDialog(null)} onAdd={addCards} />}
       {dialog === "delete" && (

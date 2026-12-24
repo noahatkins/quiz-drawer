@@ -58,7 +58,7 @@ export function ProjectList() {
             <label htmlFor="project-name" className="label mb-3 block text-muted">
               Name
             </label>
-            <input id="project-name" autoFocus value={name} onChange={(event) => setName(event.target.value)} maxLength={120} placeholder="Biology 101" className="field" />
+            <input id="project-name" data-autofocus value={name} onChange={(event) => setName(event.target.value)} maxLength={120} placeholder="Biology 101" className="field" />
             <button type="submit" disabled={!name.trim()} className="label btn btn-primary mt-6 w-full">
               Create project
             </button>

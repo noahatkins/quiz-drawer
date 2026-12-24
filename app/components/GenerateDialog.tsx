@@ -120,7 +120,7 @@ export function GenerateDialog({onClose, onAdd}: {onClose: () => void; onAdd: (c
           <label htmlFor="new-api-key" className="label mb-3 block text-muted">
             OpenAI API key
           </label>
-          <input id="new-api-key" type="password" autoComplete="off" value={keyDraft} onChange={(event) => setKeyDraft(event.target.value)} placeholder="sk-..." className="field" />
+          <input id="new-api-key" data-autofocus type="password" autoComplete="off" value={keyDraft} onChange={(event) => setKeyDraft(event.target.value)} placeholder="sk-..." className="field" />
           <button type="submit" disabled={!keyDraft.trim()} className="label btn btn-primary mt-6 w-full">
             Save key and continue
           </button>

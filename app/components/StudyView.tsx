@@ -2,12 +2,15 @@
 import Link from "next/link";
 import {useCallback, useEffect, useState} from "react";
 import {motion, useReducedMotion} from "framer-motion";
-import {ArrowLeft, ArrowRight, RotateCcw} from "lucide-react";
+import {ArrowLeft, ArrowRight, Plus, RotateCcw} from "lucide-react";
 import {useStore} from "@/app/lib/StoreProvider";
+import {CardComposer} from "./CardComposer";
+import {Dialog} from "./Dialog";
 import {NotFound} from "./NotFound";
 
 export function StudyView({id}: {id: string}) {
-  const {projects} = useStore();
+  const {projects, updateProject} = useStore();
+  const [writing, setWriting] = useState(false);
   const project = projects.find((item) => item.id === id);
   const total = project?.cards.length ?? 0;
   const [position, setPosition] = useState(0);
@@ -47,11 +50,31 @@ export function StudyView({id}: {id: string}) {
     </Link>
   );
 
+  const writeButton = (
+    <button type="button" onClick={() => setWriting(true)} className="label inline-flex shrink-0 items-center gap-2 text-muted hover:text-ink">
+      <Plus size={16} /> Add card
+    </button>
+  );
+
+  const writeDialog = writing && (
+    <Dialog title="Add a card" onClose={() => setWriting(false)} wide>
+      <CardComposer
+        projectId={id}
+        onAdd={(cards) => updateProject(id, (current) => ({...current, cards: [...current.cards, ...cards]}))}
+        onUndo={(ids) => updateProject(id, (current) => ({...current, cards: current.cards.filter((card) => !ids.includes(card.id))}))}
+      />
+    </Dialog>
+  );
+
   if (!total) {
     return (
       <>
         {back}
-        <p className="m-auto text-muted">This project has no cards to study yet.</p>
+        <div className="m-auto text-center">
+          <p className="mb-6 text-muted">This project has no cards to study yet.</p>
+          {writeButton}
+        </div>
+        {writeDialog}
       </>
     );
   }
@@ -63,9 +86,12 @@ export function StudyView({id}: {id: string}) {
     <>
       <div className="flex items-center justify-between gap-6">
         {back}
-        <span className="label shrink-0 text-muted">
-          {index + 1} / {total}
-        </span>
+        <div className="flex shrink-0 items-center gap-6">
+          {writeButton}
+          <span className="label text-muted">
+            {index + 1} / {total}
+          </span>
+        </div>
       </div>
 
       <div className="flex flex-1 items-center justify-center py-10 perspective-distant">
@@ -100,6 +126,7 @@ export function StudyView({id}: {id: string}) {
           </button>
         </div>
       </div>
+      {writeDialog}
     </>
   );
 }
