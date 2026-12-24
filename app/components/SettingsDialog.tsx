@@ -1,13 +1,10 @@
 "use client";
 import {useRef, useState} from "react";
-import {setApiKey, useApiKey} from "@/app/lib/apiKey";
 import {useStore} from "@/app/lib/StoreProvider";
-import {BraveHint} from "./BraveHint";
 import {Dialog} from "./Dialog";
 
 export function SettingsDialog({onClose}: {onClose: () => void}) {
-  const {status, projects, settings, updateSettings, folderName, folderSupported, blockedByBrave, error, chooseFolder, disconnectFolder, importProjects} = useStore();
-  const apiKey = useApiKey();
+  const {status, projects, settings, updateSettings, folderName, folderSupported, blockedByBrave, importProjects} = useStore();
   const importInput = useRef<HTMLInputElement>(null);
   const [importMessage, setImportMessage] = useState<string | null>(null);
 
@@ -36,30 +33,7 @@ export function SettingsDialog({onClose}: {onClose: () => void}) {
         <section>
           <h3 className="label mb-3 text-muted">Where projects are saved</h3>
           <p>{folderName ? `In the folder “${folderName}” on this computer.` : "In this browser only. Clearing your browsing data deletes them."}</p>
-          {folderSupported ? (
-            <div className="mt-4 flex flex-wrap gap-3">
-              <button type="button" onClick={async () => (await chooseFolder()) && onClose()} className="label btn">
-                {folderName ? "Change folder" : "Select folder"}
-              </button>
-              {folderName && status === "ready" && (
-                <button type="button" onClick={disconnectFolder} className="label btn">
-                  Stop using folder
-                </button>
-              )}
-            </div>
-          ) : blockedByBrave ? (
-            <div className="mt-4">
-              <BraveHint />
-            </div>
-          ) : (
-            <p className="mt-2 text-sm text-muted">Saving to a folder works in Chrome and Edge on a computer. Here, export a backup now and then.</p>
-          )}
-          {folderName && status === "ready" && <p className="mt-3 text-sm text-muted">Changing opens the projects in the new folder and leaves this one as it is. If you stop, your files stay put and this browser keeps a copy.</p>}
-          {error && (
-            <p role="alert" className="mt-3 text-danger">
-              {error}
-            </p>
-          )}
+          {!folderName && <p className="mt-2 text-sm text-muted">{folderSupported || blockedByBrave ? "You can select a folder from the Projects page." : "Saving to a folder works in Chrome and Edge on a computer. Here, export a backup now and then."}</p>}
         </section>
 
         {status === "ready" && (
@@ -92,14 +66,6 @@ export function SettingsDialog({onClose}: {onClose: () => void}) {
             )}
           </section>
         )}
-
-        <section>
-          <label htmlFor="api-key" className="label mb-3 block text-muted">
-            OpenAI API key
-          </label>
-          <input id="api-key" type="password" autoComplete="off" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder="sk-..." className="field" />
-          <p className="mt-2 text-sm text-muted">Kept in this browser, never in your folder. It passes through our server to OpenAI when you generate cards, and isn’t stored there.</p>
-        </section>
 
         <fieldset disabled={status !== "ready"}>
           <legend className="label mb-3 text-muted">Theme</legend>

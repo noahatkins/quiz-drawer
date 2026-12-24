@@ -1,5 +1,6 @@
 "use client";
 import {createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode} from "react";
+import {mergeProjects, same} from "./merge";
 import {BrowserStore, FolderStore, previousFolderSlot, rememberedFolder, type LoadResult, type Store} from "./storage";
 import {DEFAULT_SETTINGS, parseProject, type Project, type Settings} from "./types";
 
@@ -19,6 +20,8 @@ interface StoreValue {
   error: string | null;
   warnings: string[];
   hasUnsaved: boolean;
+  /** The last look at the folder failed, so what's on screen may be out of date. */
+  outOfSync: boolean;
   createProject(name: string): Project;
   updateProject(id: string, change: (project: Project) => Project): void;
   deleteProject(id: string): Promise<void>;
@@ -41,6 +44,10 @@ export function useStore() {
   return value;
 }
 
+/** How often to look for changes made by an AI tool or a sync service while the app is on screen. */
+const REFRESH_MS = 3000;
+const REFRESH_FAILED = "Couldn't refresh your projects.";
+
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export function StoreProvider({children}: {children: ReactNode}) {
@@ -54,6 +61,7 @@ export function StoreProvider({children}: {children: ReactNode}) {
   const [error, setError] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [hasUnsaved, setHasUnsaved] = useState(false);
+  const [outOfSync, setOutOfSync] = useState(false);
 
   const store = useRef<Store | null>(null);
   const lockedHandle = useRef<FileSystemDirectoryHandle | null>(null);
@@ -63,12 +71,24 @@ export function StoreProvider({children}: {children: ReactNode}) {
   // Edits that haven't reached storage, and a counter that spots edits made during a reload.
   const unsaved = useRef(new Set<string>());
   const revision = useRef(0);
+  // Each project as it was last read from or written to storage: the starting point of the user's edits.
+  const saved = useRef(new Map<string, Project>());
+  // Saves and deletes run one at a time, so each starts from the result of the one before.
+  const queue = useRef<Promise<void>>(Promise.resolve());
 
   const show = useCallback((next: Project[]) => {
     revision.current++;
     current.current = next;
     setProjects(next);
   }, []);
+
+  const showLoaded = useCallback(
+    (loaded: Project[]) => {
+      saved.current = new Map(loaded.map((project) => [project.id, project]));
+      if (!same(loaded, current.current)) show(loaded);
+    },
+    [show]
+  );
 
   const applySettings = useCallback((next: Settings) => {
     currentSettings.current = next;
@@ -82,13 +102,14 @@ export function StoreProvider({children}: {children: ReactNode}) {
     (next: Store, loaded: LoadResult, folder: string | null) => {
       store.current = next;
       lockedHandle.current = null;
-      show(loaded.projects);
+      showLoaded(loaded.projects);
       if (loaded.settings) applySettings(loaded.settings);
       setWarnings(loaded.warnings);
       setFolderName(folder);
+      setOutOfSync(false);
       setStatus("ready");
     },
-    [applySettings, show]
+    [applySettings, showLoaded]
   );
 
   const setPrevious = useCallback((handle: FileSystemDirectoryHandle | null) => {
@@ -116,12 +137,8 @@ export function StoreProvider({children}: {children: ReactNode}) {
       const local = await browser.load();
 
       const merged = new Map(loaded.projects.map((project) => [project.id, project]));
-      for (const project of local.projects) {
-        const existing = merged.get(project.id);
-        if (existing && existing.updatedAt >= project.updatedAt) continue;
-        await folder.saveProject(project);
-        merged.set(project.id, project);
-      }
+      const copies = new Map(browser.folderCopy().map((project) => [project.id, project]));
+      for (const project of local.projects) merged.set(project.id, await folder.saveProject(project, copies.get(project.id)));
       if (!loaded.settings) await folder.saveSettings(currentSettings.current);
       await rememberedFolder.set(handle);
       await previousFolderSlot.clear();
@@ -130,7 +147,11 @@ export function StoreProvider({children}: {children: ReactNode}) {
       if (local.projects.length) browser.clearProjects();
 
       // An edit made during a sync is newer than what was just read, so read again.
-      if (syncing && revision.current !== before) return openFolder(handle, true);
+      if (syncing && revision.current !== before) {
+        await queue.current;
+        if (unsaved.current.size) throw new Error("Some changes aren't saved yet.");
+        return openFolder(handle, true);
+      }
       activate(folder, {...loaded, projects: [...merged.values()]}, handle.name);
     },
     [activate, setPrevious]
@@ -138,6 +159,8 @@ export function StoreProvider({children}: {children: ReactNode}) {
 
   useEffect(() => {
     let cancelled = false;
+    // Left by versions that generated cards with the user's own OpenAI key.
+    localStorage.removeItem("openai_api_key");
     (async () => {
       const supported = typeof window.showDirectoryPicker === "function";
       setFolderSupported(supported);
@@ -166,24 +189,38 @@ export function StoreProvider({children}: {children: ReactNode}) {
     };
   }, [openBrowser, openFolder, setPrevious]);
 
-  // Pick up changes made in another tab, or by Dropbox and similar, when the user comes back.
+  // Pick up changes made in another tab, by an AI tool, or by Dropbox and similar.
   useEffect(() => {
-    const refresh = async () => {
+    let loading = false;
+    const refresh = async (quiet: boolean) => {
       const active = store.current;
-      if (document.visibilityState !== "visible" || !active || unsaved.current.size) return;
+      if (loading || document.visibilityState !== "visible" || !active || unsaved.current.size) return;
       const before = revision.current;
+      loading = true;
       try {
         const loaded = await active.load();
+        if (store.current === active) {
+          setOutOfSync(false);
+          setError((shown) => (shown?.startsWith(REFRESH_FAILED) ? null : shown));
+        }
         if (store.current !== active || revision.current !== before || unsaved.current.size) return;
-        show(loaded.projects);
-        setWarnings(loaded.warnings);
+        showLoaded(loaded.projects);
+        setWarnings((shown) => (same(shown, loaded.warnings) ? shown : loaded.warnings));
       } catch (cause) {
-        setError(`Couldn't refresh your projects. ${message(cause)}`);
+        if (store.current === active) setOutOfSync(true);
+        if (!quiet) setError(`${REFRESH_FAILED} ${message(cause)}`);
+      } finally {
+        loading = false;
       }
     };
-    window.addEventListener("focus", refresh);
-    return () => window.removeEventListener("focus", refresh);
-  }, [show]);
+    const onFocus = () => void refresh(false);
+    window.addEventListener("focus", onFocus);
+    const timer = setInterval(() => store.current instanceof FolderStore && void refresh(true), REFRESH_MS);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      clearInterval(timer);
+    };
+  }, [showLoaded]);
 
   useEffect(() => {
     if (!hasUnsaved) return;
@@ -192,19 +229,41 @@ export function StoreProvider({children}: {children: ReactNode}) {
     return () => window.removeEventListener("beforeunload", warn);
   }, [hasUnsaved]);
 
-  const persist = useCallback(async (project: Project) => {
-    unsaved.current.add(project.id);
-    setHasUnsaved(true);
-    try {
-      await store.current!.saveProject(project);
-      // A newer edit may have been made while this one was saving.
-      if (current.current.find((item) => item.id === project.id) === project) unsaved.current.delete(project.id);
-      if (!unsaved.current.size) setError(null);
-    } catch (cause) {
-      setError(`Your latest changes aren't saved. ${message(cause)}`);
-    }
-    setHasUnsaved(unsaved.current.size > 0);
+  const enqueue = useCallback((task: () => Promise<void>) => {
+    const result = queue.current.then(task);
+    queue.current = result.catch(() => {});
+    return result;
   }, []);
+
+  /** Saves the latest version of a project, then shows it with any changes found in storage. */
+  const persist = useCallback(
+    (id: string) => {
+      unsaved.current.add(id);
+      setHasUnsaved(true);
+      return enqueue(async () => {
+        const find = () => current.current.find((project) => project.id === id);
+        const project = find();
+        if (!project) unsaved.current.delete(id);
+        // An earlier save may already have covered this edit.
+        if (project && unsaved.current.has(id)) {
+          try {
+            const result = await store.current!.saveProject(project, saved.current.get(id));
+            saved.current.set(id, result);
+            const latest = find();
+            // An edit made while saving goes on top of the result, and has its own save queued.
+            if (latest === project || !latest) unsaved.current.delete(id);
+            const next = latest && mergeProjects(project, latest, result);
+            if (next && !same(next, latest)) show(current.current.map((item) => (item.id === id ? next : item)));
+            if (!unsaved.current.size) setError(null);
+          } catch (cause) {
+            setError(`Your latest changes aren't saved. ${message(cause)}`);
+          }
+        }
+        setHasUnsaved(unsaved.current.size > 0);
+      });
+    },
+    [enqueue, show]
+  );
 
   const value = useMemo<StoreValue>(() => {
     const assertSaved = () => {
@@ -222,12 +281,13 @@ export function StoreProvider({children}: {children: ReactNode}) {
       error,
       warnings,
       hasUnsaved,
+      outOfSync,
 
       createProject(name) {
         const now = new Date().toISOString();
         const project: Project = {id: crypto.randomUUID(), name, createdAt: now, updatedAt: now, cards: []};
         show([...current.current, project]);
-        void persist(project);
+        void persist(project.id);
         return project;
       },
 
@@ -236,15 +296,18 @@ export function StoreProvider({children}: {children: ReactNode}) {
         if (!existing) return;
         const next = {...change(existing), updatedAt: new Date().toISOString()};
         show(current.current.map((project) => (project.id === id ? next : project)));
-        void persist(next);
+        void persist(id);
       },
 
       async deleteProject(id) {
         try {
-          await store.current!.deleteProject(id);
-          unsaved.current.delete(id);
-          setHasUnsaved(unsaved.current.size > 0);
-          show(current.current.filter((project) => project.id !== id));
+          await enqueue(async () => {
+            await store.current!.deleteProject(id);
+            unsaved.current.delete(id);
+            saved.current.delete(id);
+            setHasUnsaved(unsaved.current.size > 0);
+            show(current.current.filter((project) => project.id !== id));
+          });
         } catch (cause) {
           setError(`Couldn't delete the project. ${message(cause)}`);
         }
@@ -287,13 +350,13 @@ export function StoreProvider({children}: {children: ReactNode}) {
         const active = store.current;
         if (!(active instanceof FolderStore)) return false;
         try {
-          for (const project of current.current.filter((item) => unsaved.current.has(item.id))) await persist(project);
+          for (const project of current.current.filter((item) => unsaved.current.has(item.id))) await persist(project.id);
           if (unsaved.current.size) return false;
           await openFolder(active.handle, true);
           setError(null);
           return true;
         } catch (cause) {
-          setError(`Couldn't sync with "${active.handle.name}". ${message(cause)}`);
+          setError(`${REFRESH_FAILED} ${message(cause)}`);
           return false;
         }
       },
@@ -316,7 +379,7 @@ export function StoreProvider({children}: {children: ReactNode}) {
           // Keep a copy in the browser so nothing disappears. The folder's files are left alone.
           const browser = new BrowserStore();
           if (store.current instanceof FolderStore) {
-            for (const project of current.current) await browser.saveProject(project);
+            browser.copyFromFolder(current.current);
             await browser.saveSettings(currentSettings.current);
           }
           const leaving = store.current instanceof FolderStore ? store.current.handle : lockedHandle.current;
@@ -333,7 +396,7 @@ export function StoreProvider({children}: {children: ReactNode}) {
       },
 
       async retrySave() {
-        for (const project of current.current.filter((item) => unsaved.current.has(item.id))) await persist(project);
+        for (const project of current.current.filter((item) => unsaved.current.has(item.id))) await persist(project.id);
       },
 
       async importProjects(json) {
@@ -347,13 +410,13 @@ export function StoreProvider({children}: {children: ReactNode}) {
           const existing = current.current.find((item) => item.id === project.id);
           if (existing && existing.updatedAt >= project.updatedAt) continue;
           show(existing ? current.current.map((item) => (item.id === project.id ? project : item)) : [...current.current, project]);
-          await persist(project);
+          await persist(project.id);
           added++;
         }
         return {added, skipped: list.length - added};
       },
     };
-  }, [status, projects, settings, folderName, previousFolder, folderSupported, blockedByBrave, error, warnings, hasUnsaved, show, persist, applySettings, openFolder, openBrowser, setPrevious]);
+  }, [status, projects, settings, folderName, previousFolder, folderSupported, blockedByBrave, error, warnings, hasUnsaved, outOfSync, show, enqueue, persist, applySettings, openFolder, openBrowser, setPrevious]);
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }

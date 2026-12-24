@@ -18,7 +18,7 @@ export async function GET() {
           <Logo size={200} />
           <div style={{display: "flex", flexDirection: "column"}}>
             <div style={{fontSize: 104, letterSpacing: -2, lineHeight: 1.1}}>Quiz Drawer</div>
-            <div style={{fontSize: 36, marginTop: 12, color: "#b3b1b5"}}>Flashcards you keep on your computer</div>
+            <div style={{fontSize: 36, marginTop: 12, color: "#b3b1b5"}}>A private study tool for you and your AI agent</div>
           </div>
         </div>
       ),

@@ -1,0 +1,10 @@
+{
+  "name": "quiz-drawer",
+  "displayName": "Quiz Drawer",
+  "version": "0.1.0",
+  "description": "A private, open source study tool connected to your agent. Make flashcards from anything you're working on, and get quizzed on the ones you keep missing. Cards are files on your computer.",
+  "author": {"name": "Noah Atkins"},
+  "homepage": "https://quizdrawer.noahatkins.com",
+  "repository": "https://github.com/noahatkins/quiz-drawer",
+  "keywords": ["flashcards", "study", "quiz", "learning"]
+}

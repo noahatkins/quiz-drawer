@@ -1,4 +1,5 @@
-import {DEFAULT_SETTINGS, parseProject, parseSettings, type Project, type Settings} from "./types";
+import {mergeProjects, same} from "./merge";
+import {DEFAULT_SETTINGS, fileNameFor, parseProject, parseSettings, type Project, type Settings} from "./types";
 
 export interface LoadResult {
   projects: Project[];
@@ -9,13 +10,18 @@ export interface LoadResult {
 
 export interface Store {
   load(): Promise<LoadResult>;
-  saveProject(project: Project): Promise<void>;
+  /**
+   * Saves an edit that started from `base`, keeping changes made elsewhere since then.
+   * Resolves to what was actually saved.
+   */
+  saveProject(project: Project, base?: Project): Promise<Project>;
   deleteProject(id: string): Promise<void>;
   saveSettings(settings: Settings): Promise<void>;
 }
 
 const PROJECTS_KEY = "quizdrawer.projects";
 const SETTINGS_KEY = "quizdrawer.settings";
+const FOLDER_COPY_KEY = "quizdrawer.folderCopy";
 
 /** Moves data saved under the app's old name, Quiz Cache. */
 function adoptOldKeys() {
@@ -62,16 +68,18 @@ export class BrowserStore implements Store {
   async load(): Promise<LoadResult> {
     const projects = this.read();
     const saved = localStorage.getItem(SETTINGS_KEY);
-    const settings = saved ? parseSettings(JSON.parse(saved)) : parseSettings({theme: localStorage.getItem("theme"), cardCount: localStorage.getItem("lastFlashcardCount")});
+    const settings = saved ? parseSettings(JSON.parse(saved)) : parseSettings({theme: localStorage.getItem("theme")});
     return {projects, settings, warnings: []};
   }
 
-  async saveProject(project: Project) {
+  async saveProject(project: Project, base?: Project) {
     const projects = this.read();
     const index = projects.findIndex((existing) => existing.id === project.id);
-    if (index === -1) projects.push(project);
-    else projects[index] = project;
+    const saved = index === -1 ? project : mergeProjects(base, project, projects[index]);
+    if (index === -1) projects.push(saved);
+    else projects[index] = saved;
     this.write(projects);
+    return saved;
   }
 
   async deleteProject(id: string) {
@@ -84,6 +92,18 @@ export class BrowserStore implements Store {
 
   clearProjects() {
     this.write([]);
+    localStorage.removeItem(FOLDER_COPY_KEY);
+  }
+
+  /** Takes over a folder's projects, noting how they were so later edits can be merged back. */
+  copyFromFolder(projects: Project[]) {
+    this.write(projects);
+    localStorage.setItem(FOLDER_COPY_KEY, JSON.stringify(projects));
+  }
+
+  folderCopy(): Project[] {
+    const parsed = JSON.parse(localStorage.getItem(FOLDER_COPY_KEY) || "[]");
+    return (Array.isArray(parsed) ? parsed : []).map(parseProject).filter((project) => project !== null);
   }
 }
 
@@ -92,18 +112,6 @@ const OLD_SETTINGS_FILE = "quizcache.json";
 const PROJECTS_DIR = "projects";
 
 const isNotFound = (error: unknown) => error instanceof DOMException && error.name === "NotFoundError";
-
-function fileNameFor(project: Project) {
-  const slug = project.name
-    .normalize("NFKD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 48);
-  const id = project.id.replace(/[^a-zA-Z0-9]/g, "").slice(0, 12);
-  return `${slug || "project"}-${id}.json`;
-}
 
 /**
  * Keeps everything as readable JSON in a folder the user picked:
@@ -127,13 +135,19 @@ export class FolderStore implements Store {
     return this.handle.getDirectoryHandle(PROJECTS_DIR, {create: true});
   }
 
-  private async writeJson(dir: FileSystemDirectoryHandle, name: string, data: unknown) {
+  /** Returns false, leaving the file alone, if it changed after `lastModified`. */
+  private async writeJson(dir: FileSystemDirectoryHandle, name: string, data: unknown, lastModified?: number) {
     const file = await dir.getFileHandle(name, {create: true});
     // Changes land in a temporary file and replace the original on close().
     const writable = await file.createWritable();
     try {
       await writable.write(JSON.stringify(data, null, 2) + "\n");
+      if (lastModified !== undefined && (await file.getFile()).lastModified !== lastModified) {
+        await writable.abort();
+        return false;
+      }
       await writable.close();
+      return true;
     } catch (error) {
       await writable.abort().catch(() => {});
       throw error;
@@ -182,12 +196,38 @@ export class FolderStore implements Store {
     });
   }
 
-  saveProject(project: Project) {
+  private async readProject(dir: FileSystemDirectoryHandle, name: string) {
+    let file: File;
+    try {
+      file = await (await dir.getFileHandle(name)).getFile();
+    } catch (error) {
+      if (isNotFound(error)) return null;
+      throw error;
+    }
+    let project: Project | null = null;
+    try {
+      project = parseProject(JSON.parse(await file.text()));
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+    }
+    if (!project) throw new Error(`${PROJECTS_DIR}/${name} was changed outside the app and isn't a valid project file. Fix or remove it, then try again.`);
+    return {project, lastModified: file.lastModified};
+  }
+
+  saveProject(project: Project, base?: Project) {
     return this.enqueue(async () => {
       // Keep the original file name after a rename so sync tools see an edit, not a new file.
       const name = this.files.get(project.id) ?? fileNameFor(project);
-      await this.writeJson(await this.projectsDir(), name, project);
-      this.files.set(project.id, name);
+      const dir = await this.projectsDir();
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const onDisk = await this.readProject(dir, name);
+        const next = onDisk ? mergeProjects(base, project, onDisk.project) : project;
+        if ((onDisk && same(next, onDisk.project)) || (await this.writeJson(dir, name, next, onDisk?.lastModified))) {
+          this.files.set(project.id, name);
+          return next;
+        }
+      }
+      throw new Error(`${PROJECTS_DIR}/${name} keeps changing. Try again in a moment.`);
     });
   }
 

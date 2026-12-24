@@ -1,0 +1,12 @@
+{
+  "name": "quiz-drawer",
+  "description": "The Quiz Drawer flashcard plugin",
+  "owner": {"name": "Noah Atkins"},
+  "plugins": [
+    {
+      "name": "quiz-drawer",
+      "source": "./plugin",
+      "description": "A private, open source study tool connected to your agent. Make flashcards from anything you're working on, and get quizzed on the ones you keep missing. Cards are files on your computer."
+    }
+  ]
+}

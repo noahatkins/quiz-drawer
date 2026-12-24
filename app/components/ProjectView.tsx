@@ -2,23 +2,24 @@
 import Link from "next/link";
 import {useRouter} from "next/navigation";
 import {useState} from "react";
-import {ArrowLeft, FileUp, PenLine, Play, Trash2} from "lucide-react";
+import {ArrowLeft, PenLine, Play, Trash2} from "lucide-react";
+import {cardStatus} from "@/app/lib/reviews";
 import {useStore} from "@/app/lib/StoreProvider";
 import type {Card} from "@/app/lib/types";
 import {CardComposer, COMPOSER_QUESTION_ID} from "./CardComposer";
 import {Dialog} from "./Dialog";
 import {EditableText} from "./EditableText";
-import {GenerateDialog} from "./GenerateDialog";
 import {NotFound} from "./NotFound";
 
 export function ProjectView({id}: {id: string}) {
   const router = useRouter();
   const {projects, updateProject, deleteProject} = useStore();
-  const [dialog, setDialog] = useState<"generate" | "delete" | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const project = projects.find((item) => item.id === id);
 
   if (!project) return <NotFound />;
 
+  const weak = project.cards.filter((card) => cardStatus(card) === "weak").length;
   const addCards = (cards: Card[]) => updateProject(id, (current) => ({...current, cards: [...current.cards, ...cards]}));
   const editCard = (cardId: string, change: Partial<Card>) => updateProject(id, (current) => ({...current, cards: current.cards.map((card) => (card.id === cardId ? {...card, ...change} : card))}));
   const removeCards = (ids: string[]) => updateProject(id, (current) => ({...current, cards: current.cards.filter((card) => !ids.includes(card.id))}));
@@ -42,13 +43,15 @@ export function ProjectView({id}: {id: string}) {
             <Play size={16} /> Study
           </Link>
         )}
-        <button type="button" onClick={() => setDialog("generate")} className={`label btn ${project.cards.length ? "" : "btn-primary"}`}>
-          <FileUp size={16} /> Generate from document
-        </button>
-        <button type="button" onClick={() => document.getElementById(COMPOSER_QUESTION_ID)?.focus()} className="label btn">
+        {weak > 0 && (
+          <Link href={`/project/${encodeURIComponent(id)}/study?cards=weak`} className="label btn">
+            Practice {weak} weak
+          </Link>
+        )}
+        <button type="button" onClick={() => document.getElementById(COMPOSER_QUESTION_ID)?.focus()} className={`label btn ${project.cards.length ? "" : "btn-primary"}`}>
           <PenLine size={16} /> Write a card
         </button>
-        <button type="button" onClick={() => setDialog("delete")} className="label btn text-danger sm:ml-auto">
+        <button type="button" onClick={() => setDeleting(true)} className="label btn text-danger sm:ml-auto">
           Delete project
         </button>
       </div>
@@ -69,27 +72,32 @@ export function ProjectView({id}: {id: string}) {
           ))}
         </ol>
       ) : (
-        <p className="border-y border-line py-12 text-center text-muted">No cards yet. Write your first one below, or generate some from a document.</p>
+        <p className="border-y border-line py-12 text-center text-muted">
+          No cards yet. Write your first one below, or{" "}
+          <a href="https://github.com/noahatkins/quiz-drawer#connect-your-agent" target="_blank" rel="noreferrer" className="text-ink underline decoration-line underline-offset-4 hover:decoration-ink">
+            connect your AI agent
+          </a>{" "}
+          and ask it to make some.
+        </p>
       )}
 
       <div className="mt-auto bg-page pt-8 sm:sticky sm:bottom-0 sm:pb-4">
         <CardComposer projectId={id} onAdd={writeCards} onUndo={removeCards} />
       </div>
 
-      {dialog === "generate" && <GenerateDialog onClose={() => setDialog(null)} onAdd={addCards} />}
-      {dialog === "delete" && (
-        <Dialog title="Delete this project?" onClose={() => setDialog(null)}>
+      {deleting && (
+        <Dialog title="Delete this project?" onClose={() => setDeleting(false)}>
           <p className="text-muted">
             “{project.name}” and its {project.cards.length} {project.cards.length === 1 ? "card" : "cards"} will be permanently deleted.
           </p>
           <div className="mt-8 flex gap-3">
-            <button type="button" onClick={() => setDialog(null)} className="label btn flex-1">
+            <button type="button" onClick={() => setDeleting(false)} className="label btn flex-1">
               Cancel
             </button>
             <button
               type="button"
               onClick={async () => {
-                setDialog(null);
+                setDeleting(false);
                 await deleteProject(id);
                 router.push("/");
               }}

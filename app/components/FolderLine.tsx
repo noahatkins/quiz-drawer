@@ -9,15 +9,16 @@ const action = "label text-ink underline decoration-line underline-offset-4 tran
 
 /** One quiet line that says where projects are saved, with the actions that fit. */
 export function FolderLine() {
-  const {folderName, previousFolder, folderSupported, blockedByBrave, chooseFolder, reopenFolder, syncFolder} = useStore();
+  const {folderName, previousFolder, folderSupported, blockedByBrave, hasUnsaved, outOfSync, error, chooseFolder, reopenFolder, syncFolder} = useStore();
   const [showHint, setShowHint] = useState(false);
-  const [sync, setSync] = useState<"idle" | "busy" | "done">("idle");
+  const [retrying, setRetrying] = useState(false);
+  // Edits save on their own and the folder is reread every few seconds, so a button is only needed when that fails.
+  const failed = outOfSync || (hasUnsaved && error !== null);
 
-  const handleSync = async () => {
-    setSync("busy");
-    const ok = await syncFolder();
-    setSync(ok ? "done" : "idle");
-    if (ok) setTimeout(() => setSync("idle"), 2000);
+  const retry = async () => {
+    setRetrying(true);
+    await syncFolder();
+    setRetrying(false);
   };
 
   return (
@@ -27,8 +28,13 @@ export function FolderLine() {
         <span className="truncate">{folderName ? `${folderName} / projects` : "Saved in this browser"}</span>
       </span>
       {folderName && (
-        <button type="button" onClick={handleSync} disabled={sync !== "idle"} className={action}>
-          <span role="status">{sync === "busy" ? "Syncing" : sync === "done" ? "Synced" : "Sync"}</span>
+        <span role="status" className={`label ${failed && !retrying ? "text-danger" : "text-muted"}`}>
+          {retrying || (hasUnsaved && !failed) ? "Syncing" : failed ? "Not synced" : "Synced"}
+        </span>
+      )}
+      {folderName && failed && (
+        <button type="button" onClick={retry} disabled={retrying} className={action}>
+          Try again
         </button>
       )}
       {!folderName && previousFolder && (
