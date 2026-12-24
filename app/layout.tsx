@@ -8,8 +8,10 @@ const publicSans = Public_Sans({variable: "--font-public-sans", subsets: ["latin
 const robotoMono = Roboto_Mono({variable: "--font-roboto-mono", subsets: ["latin"]});
 
 export const metadata: Metadata = {
-  title: "QuizCache",
+  title: "Quiz Drawer",
   description: "Turn documents into flashcards, saved in a folder on your own computer",
+  openGraph: {title: "Quiz Drawer", description: "Flashcards you keep on your computer", images: [{url: "/api/og", width: 1200, height: 630}]},
+  twitter: {card: "summary_large_image"},
 };
 
 // Applies the saved theme before the first paint.

@@ -1,10 +1,12 @@
-# Quiz Cache
+<img src="app/icon.svg" alt="" width="72" height="72">
 
-Quiz Cache is an AI-powered flashcard generation application that helps you create study materials from your text and PDF documents. The application uses OpenAI's GPT models to automatically generate relevant question-answer pairs from your content.
+# Quiz Drawer
+
+Quiz Drawer turns your text and PDF documents into flashcards, and lets you write your own. Your cards are saved as files in a folder on your computer, with no account needed.
 
 ## Live Demo
 
-Visit [https://quizcache.noahatkins.com](https://quizcache.noahatkins.com) to try out Quiz Cache.
+Visit [https://quizdrawer.noahatkins.com](https://quizdrawer.noahatkins.com) to try out Quiz Drawer.
 
 ## Features
 
@@ -20,7 +22,7 @@ In Chrome and Edge on a computer you can pick a folder. Each project is a readab
 
 ```
 your-folder/
-  quizcache.json              settings
+  quizdrawer.json             settings
   projects/
     biology-101-1a2b3c4d.json one file per project
 ```

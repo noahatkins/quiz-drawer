@@ -15,7 +15,7 @@ export const COMPOSER_QUESTION_ID = "new-question";
 /** Writes cards without leaving the keyboard: Enter moves to the answer, then adds the card and starts the next. */
 export function CardComposer({projectId, onAdd, onUndo}: CardComposerProps) {
   // An unfinished card survives moving between pages in this tab.
-  const draftKey = `quizcache.draft.${projectId}`;
+  const draftKey = `quizdrawer.draft.${projectId}`;
   const [draft, setDraft] = useState<{question: string; answer: string}>(() => {
     try {
       return {question: "", answer: "", ...JSON.parse(sessionStorage.getItem(draftKey) ?? "{}")};

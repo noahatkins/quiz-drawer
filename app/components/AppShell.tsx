@@ -3,6 +3,7 @@ import Link from "next/link";
 import {useState, type ReactNode} from "react";
 import {Settings as SettingsIcon} from "lucide-react";
 import {useStore} from "@/app/lib/StoreProvider";
+import {Logo} from "./Logo";
 import {SettingsDialog} from "./SettingsDialog";
 
 export function AppShell({children}: {children: ReactNode}) {
@@ -12,8 +13,9 @@ export function AppShell({children}: {children: ReactNode}) {
   return (
     <div className="mx-auto flex min-h-dvh max-w-6xl flex-col border-line sm:border-x">
       <header className="flex items-center justify-between gap-4 border-b border-line px-5 py-4 sm:px-8">
-        <Link href="/" className="text-xl tracking-tight">
-          QuizCache
+        <Link href="/" className="flex items-center gap-3 text-xl tracking-tight">
+          <Logo />
+          Quiz Drawer
         </Link>
         <button type="button" onClick={() => setSettingsOpen(true)} aria-label="Settings" className="icon-btn">
           <SettingsIcon size={20} />

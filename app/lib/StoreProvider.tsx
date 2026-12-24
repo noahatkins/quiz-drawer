@@ -259,7 +259,7 @@ export function StoreProvider({children}: {children: ReactNode}) {
       async chooseFolder() {
         try {
           assertSaved();
-          const handle = await window.showDirectoryPicker!({id: "quizcache", mode: "readwrite"});
+          const handle = await window.showDirectoryPicker!({id: "quizdrawer", mode: "readwrite"});
           await openFolder(handle);
           setError(null);
           return true;
@@ -340,7 +340,7 @@ export function StoreProvider({children}: {children: ReactNode}) {
         const data = JSON.parse(json);
         const list: unknown[] = Array.isArray(data?.projects) ? data.projects : [data];
         const incoming = list.map(parseProject).filter((project) => project !== null);
-        if (!incoming.length) throw new Error("That file doesn't contain any QuizCache projects.");
+        if (!incoming.length) throw new Error("That file doesn't contain any Quiz Drawer projects.");
 
         let added = 0;
         for (const project of incoming) {

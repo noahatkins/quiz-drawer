@@ -12,11 +12,11 @@ export function SettingsDialog({onClose}: {onClose: () => void}) {
   const [importMessage, setImportMessage] = useState<string | null>(null);
 
   const exportProjects = () => {
-    const data = JSON.stringify({app: "quizcache", version: 1, exportedAt: new Date().toISOString(), projects}, null, 2);
+    const data = JSON.stringify({app: "quizdrawer", version: 1, exportedAt: new Date().toISOString(), projects}, null, 2);
     const url = URL.createObjectURL(new Blob([data], {type: "application/json"}));
     const link = document.createElement("a");
     link.href = url;
-    link.download = `quizcache-${new Date().toISOString().slice(0, 10)}.json`;
+    link.download = `quiz-drawer-${new Date().toISOString().slice(0, 10)}.json`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };

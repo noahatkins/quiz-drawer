@@ -1,122 +1,31 @@
 import {ImageResponse} from "next/og";
-import {NextRequest} from "next/server";
+import {Logo} from "@/app/components/Logo";
 
-export const runtime = "edge";
-
-async function loadGoogleFont(weight: number) {
-  const url = `https://fonts.googleapis.com/css2?family=Geist:wght@${weight}&display=swap`;
-
-  const css = await (await fetch(url)).text();
-  const resource = css.match(/src: url\((.+)\) format\('(opentype|truetype)'\)/);
-
-  if (resource) {
-    const response = await fetch(resource[1]);
-    if (response.status == 200) {
-      return await response.arrayBuffer();
-    }
-  }
-
-  throw new Error("failed to load font data");
+async function loadPublicSans() {
+  const css = await (await fetch("https://fonts.googleapis.com/css2?family=Public+Sans:wght@400&display=swap")).text();
+  const url = css.match(/src: url\((.+?)\) format\('(?:opentype|truetype)'\)/)?.[1];
+  const font = url && (await fetch(url));
+  if (!font || !font.ok) throw new Error("Couldn't load the font");
+  return font.arrayBuffer();
 }
 
-export async function GET(request: NextRequest) {
+/** The picture shown when someone shares a link to the app. */
+export async function GET() {
   try {
-    const regularFont = await loadGoogleFont(400);
-    const boldFont = await loadGoogleFont(600);
-
     return new ImageResponse(
       (
-        <div
-          style={{
-            height: "100%",
-            width: "100%",
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            justifyContent: "center",
-            background: "white",
-            position: "relative",
-            fontFamily: "Geist",
-          }}
-        >
-          {/* Grid Pattern Background */}
-          <img
-            src="https://quizcache.noahatkins.com/grid-pattern.svg"
-            alt="Grid Pattern"
-            width="1200"
-            height="630"
-            style={{
-              position: "absolute",
-              top: 0,
-              left: 0,
-              width: "100%",
-              height: "100%",
-              objectFit: "cover",
-            }}
-          />
-
-          {/* Content Container */}
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: "4px",
-              zIndex: 10,
-            }}
-          >
-            <img src="https://quizcache.noahatkins.com/graduate.png" alt="Case" width="75" height="75" />
-            <div
-              style={{
-                fontSize: 46,
-                fontWeight: 600,
-                color: "#000000",
-                textAlign: "center",
-                fontFamily: "Geist-SemiBold",
-              }}
-            >
-              Quiz Cache
-            </div>
-            <div
-              style={{
-                fontSize: 24,
-                color: "#000000",
-                opacity: 0.9,
-                textAlign: "center",
-                maxWidth: "80%",
-                fontWeight: 400,
-                fontFamily: "Geist-Regular",
-              }}
-            >
-              From pages to practice with AI
-            </div>
+        <div style={{width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 56, background: "#151316", color: "#ffffff", fontFamily: "Public Sans"}}>
+          <Logo size={200} />
+          <div style={{display: "flex", flexDirection: "column"}}>
+            <div style={{fontSize: 104, letterSpacing: -2, lineHeight: 1.1}}>Quiz Drawer</div>
+            <div style={{fontSize: 36, marginTop: 12, color: "#b3b1b5"}}>Flashcards you keep on your computer</div>
           </div>
         </div>
       ),
-      {
-        width: 1200,
-        height: 630,
-        fonts: [
-          {
-            name: "Geist-SemiBold",
-            data: boldFont,
-            style: "normal",
-            weight: 600,
-          },
-          {
-            name: "Geist-Regular",
-            data: regularFont,
-            style: "normal",
-            weight: 400,
-          },
-        ],
-      }
+      {width: 1200, height: 630, fonts: [{name: "Public Sans", data: await loadPublicSans(), weight: 400}]}
     );
-  } catch (error: any) {
-    console.log(`${error.message}`);
-    return new Response(`Failed to generate the image`, {
-      status: 500,
-    });
+  } catch (error) {
+    console.error("Preview image failed:", error);
+    return new Response("Failed to generate the image", {status: 500});
   }
 }

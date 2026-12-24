@@ -14,11 +14,28 @@ export interface Store {
   saveSettings(settings: Settings): Promise<void>;
 }
 
-const PROJECTS_KEY = "quizcache.projects";
-const SETTINGS_KEY = "quizcache.settings";
+const PROJECTS_KEY = "quizdrawer.projects";
+const SETTINGS_KEY = "quizdrawer.settings";
+
+/** Moves data saved under the app's old name, Quiz Cache. */
+function adoptOldKeys() {
+  for (const [key, old] of [
+    [PROJECTS_KEY, "quizcache.projects"],
+    [SETTINGS_KEY, "quizcache.settings"],
+  ]) {
+    const value = localStorage.getItem(old);
+    if (value === null) continue;
+    if (localStorage.getItem(key) === null) localStorage.setItem(key, value);
+    localStorage.removeItem(old);
+  }
+}
 
 /** Keeps everything in this browser. Used when no folder is connected. */
 export class BrowserStore implements Store {
+  constructor() {
+    adoptOldKeys();
+  }
+
   private read(): Project[] {
     const raw = localStorage.getItem(PROJECTS_KEY);
     if (raw === null) return this.migrate();
@@ -70,7 +87,8 @@ export class BrowserStore implements Store {
   }
 }
 
-const SETTINGS_FILE = "quizcache.json";
+const SETTINGS_FILE = "quizdrawer.json";
+const OLD_SETTINGS_FILE = "quizcache.json";
 const PROJECTS_DIR = "projects";
 
 const isNotFound = (error: unknown) => error instanceof DOMException && error.name === "NotFoundError";
@@ -89,7 +107,7 @@ function fileNameFor(project: Project) {
 
 /**
  * Keeps everything as readable JSON in a folder the user picked:
- *   quizcache.json          settings
+ *   quizdrawer.json         settings
  *   projects/<name>-<id>.json   one file per project
  */
 export class FolderStore implements Store {
@@ -146,7 +164,11 @@ export class FolderStore implements Store {
 
       let settings: Settings | null = null;
       try {
-        const file = await (await this.handle.getFileHandle(SETTINGS_FILE)).getFile();
+        const entry = await this.handle.getFileHandle(SETTINGS_FILE).catch((error) => {
+          if (!isNotFound(error)) throw error;
+          return this.handle.getFileHandle(OLD_SETTINGS_FILE);
+        });
+        const file = await entry.getFile();
         settings = parseSettings(JSON.parse(await file.text()));
       } catch (error) {
         if (error instanceof SyntaxError) {
@@ -183,14 +205,17 @@ export class FolderStore implements Store {
   }
 
   saveSettings(settings: Settings) {
-    return this.enqueue(() => this.writeJson(this.handle, SETTINGS_FILE, settings));
+    return this.enqueue(async () => {
+      await this.writeJson(this.handle, SETTINGS_FILE, settings);
+      await this.handle.removeEntry(OLD_SETTINGS_FILE).catch(() => {});
+    });
   }
 }
 
 // Folder handles can't go in localStorage, so the chosen folder is remembered in IndexedDB.
-function handleDb<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+function handleDb<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T>, name = "quizdrawer"): Promise<T> {
   return new Promise((resolve, reject) => {
-    const open = indexedDB.open("quizcache", 1);
+    const open = indexedDB.open(name, 1);
     open.onupgradeneeded = () => open.result.createObjectStore("handles");
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
@@ -209,8 +234,23 @@ function handleDb<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => I
   });
 }
 
+/** Folders remembered under the app's old name, so nobody has to pick theirs again. */
+let adopted: Promise<void> | undefined;
+async function adoptOldHandles() {
+  const databases = await indexedDB.databases();
+  if (!databases.some((database) => database.name === "quizcache")) return;
+  for (const key of ["folder", "previous"]) {
+    const handle = await handleDb("readonly", (store) => store.get(key), "quizcache");
+    if (handle && !(await handleDb("readonly", (store) => store.get(key)))) await handleDb("readwrite", (store) => store.put(handle, key));
+  }
+  indexedDB.deleteDatabase("quizcache");
+}
+
 const slot = (key: string) => ({
-  get: () => handleDb<FileSystemDirectoryHandle | undefined>("readonly", (store) => store.get(key)),
+  get: async () => {
+    await (adopted ??= adoptOldHandles().catch(() => {}));
+    return handleDb<FileSystemDirectoryHandle | undefined>("readonly", (store) => store.get(key));
+  },
   set: (handle: FileSystemDirectoryHandle) => handleDb("readwrite", (store) => store.put(handle, key)),
   clear: () => handleDb("readwrite", (store) => store.delete(key)),
 });
