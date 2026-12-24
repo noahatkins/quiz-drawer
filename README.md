@@ -8,42 +8,43 @@ Visit [https://quizcache.noahatkins.com](https://quizcache.noahatkins.com) to tr
 
 ## Features
 
-- Upload text files (.txt) or PDF documents
-- AI-powered flashcard generation
-- Customizable number of flashcards
-- Clean and intuitive user interface
-- Organized flashcard deck management
+- Organize flashcards into projects, one per subject
+- Generate cards from text files (.txt) or PDFs with your own OpenAI API key, or write them yourself
+- Save projects to a folder on your computer, or in the browser
+- Export and import backups
+- Study with the keyboard: space to flip, arrows to move
+
+## Where data is saved
+
+In Chrome and Edge on a computer you can pick a folder. Each project is a readable JSON file in it:
+
+```
+your-folder/
+  quizcache.json              settings
+  projects/
+    biology-101-1a2b3c4d.json one file per project
+```
+
+Other browsers keep projects in browser storage. Brave needs `brave://flags/#file-system-access-api` enabled first.
+
+Your OpenAI API key stays in browser storage. It is never written to the folder or to exports. It passes through the app's server to OpenAI when you generate cards and isn't stored there.
 
 ## Getting Started
 
-First, run the development server:
+Requires Node.js 22.3 or newer.
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-## Requirements
-
-To use this application, you'll need:
-- An OpenAI API key for flashcard generation
-- Modern web browser
-- Text (.txt) or PDF files for content upload
+Open [http://localhost:3000](http://localhost:3000). Use `npm run typecheck` and `npm run build` to check changes.
 
 ## Technical Stack
 
-This project uses:
-- [Next.js](https://nextjs.org) - React framework
-- OpenAI GPT models for AI processing
-- PDF parsing capabilities for document processing
-- [Geist](https://vercel.com/font) font family for modern typography
+- [Next.js](https://nextjs.org), React and Tailwind CSS
+- [AI SDK](https://ai-sdk.dev) with OpenAI
+- Public Sans and Roboto Mono typefaces
 
 ## Learn More
 

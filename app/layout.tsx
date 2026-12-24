@@ -1,31 +1,29 @@
 import type {Metadata} from "next";
-import {Space_Grotesk, Geist_Mono} from "next/font/google";
+import {Public_Sans, Roboto_Mono} from "next/font/google";
+import {AppShell} from "@/app/components/AppShell";
+import {StoreProvider} from "@/app/lib/StoreProvider";
 import "./globals.css";
 
-const spaceGrotesk = Space_Grotesk({
-  variable: "--font-space-grotesk",
-  subsets: ["latin"],
-  display: "swap",
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+const publicSans = Public_Sans({variable: "--font-public-sans", subsets: ["latin"]});
+const robotoMono = Roboto_Mono({variable: "--font-roboto-mono", subsets: ["latin"]});
 
 export const metadata: Metadata = {
   title: "QuizCache",
-  description: "A modern flashcard app for effective learning",
+  description: "Turn documents into flashcards, saved in a folder on your own computer",
 };
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+// Applies the saved theme before the first paint.
+const themeScript = `try{if(localStorage.getItem("theme")==="dark")document.documentElement.setAttribute("data-theme","dark")}catch{}`;
+
+export default function RootLayout({children}: Readonly<{children: React.ReactNode}>) {
   return (
-    <html lang="en">
-      <body className={`${spaceGrotesk.variable} ${geistMono.variable} antialiased font-space-grotesk`}>{children}</body>
+    <html lang="en" className={`${publicSans.variable} ${robotoMono.variable}`} suppressHydrationWarning>
+      <body>
+        <script dangerouslySetInnerHTML={{__html: themeScript}} />
+        <StoreProvider>
+          <AppShell>{children}</AppShell>
+        </StoreProvider>
+      </body>
     </html>
   );
 }

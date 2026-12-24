@@ -43,6 +43,8 @@ export async function GET(request: NextRequest) {
           <img
             src="https://quizcache.noahatkins.com/grid-pattern.svg"
             alt="Grid Pattern"
+            width="1200"
+            height="630"
             style={{
               position: "absolute",
               top: 0,
